@@ -113,7 +113,14 @@ ${platformRule}${referenceSection}`;
                 { role: "system", content: systemPrompt },
                 {
                     role: "user",
-                    content: `Konu: ${topic}. Bu konuda marka kimliğine ve platforma uygun, profesyonel bir sosyal medya metni yaz. Ayrıca DALL-E 3 için İngilizce profesyonel bir görsel promptu yaz. Yanıtı SADECE şu JSON formatında ver: {"text": "sosyal medya metni", "imagePrompt": "gorsel promptu"}`
+                    content: `Konu: ${topic}. Bu konuda marka kimliğine uygun, kısa ve etkili bir sosyal medya metni yaz. 
+Ayrıca bu post için İngilizce, son derece profesyonel bir görsel promptu yaz. 
+Görsel promptu şu kurallara KESİNLİKLE uymalıdır:
+1. Hyper-realistic, photorealistic ve sinematik aydınlatmaya sahip bir reklam fotoğrafçılığı stili olmalı.
+2. 3D render, çizgi film veya plastik görünümlü OLMAMALI.
+3. Görselin içinde veya arka planda KESİNLİKLE HİÇBİR YAZI, METİN veya HARF (no text, no letters, no words, no typography) BULUNMAMALI. Sadece sahne ve objeler odaklı olmalı.
+4. Markanın sektörüne ve kimliğine uygun, premium ve estetik bir görsel sahne oluştur.
+Yanıtı SADECE şu JSON formatında ver: {"text": "sosyal medya metni", "imagePrompt": "gorsel promptu"}`
                 }
             ],
             response_format: { type: "json_object" }
