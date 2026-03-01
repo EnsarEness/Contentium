@@ -72,6 +72,78 @@ export default function Home() {
   const [result, setResult] = useState<{ text: string; imageUrl: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
+  // History state
+  interface HistoryItem {
+    id: string;
+    brand: string;
+    topic: string;
+    text: string;
+    imageUrl?: string;
+    isLiked: boolean;
+    isDisliked?: boolean;
+    dislikeReason?: string;
+    timestamp: number;
+  }
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+
+  // Feedback Modal State
+  const [dislikeModalOpenId, setDislikeModalOpenId] = useState<string | null>(null);
+  const [tempDislikeReason, setTempDislikeReason] = useState('');
+
+  // Load history on mount
+  useEffect(() => {
+    try {
+      // Clear history on mount specifically for this session
+      localStorage.removeItem('socialAI_history');
+      setHistory([]);
+    } catch (e) {
+      console.error('Failed to load history', e);
+    }
+  }, []);
+
+  // Save history on change
+  useEffect(() => {
+    try {
+      localStorage.setItem('socialAI_history', JSON.stringify(history));
+    } catch (e) {
+      console.error('Failed to save history', e);
+    }
+  }, [history]);
+
+  const toggleLike = (id: string) => {
+    setHistory(prev => prev.map(item =>
+      item.id === id ? { ...item, isLiked: !item.isLiked, isDisliked: false } : item
+    ));
+  };
+
+  const toggleDislike = (id: string, currentDislikeStatus: boolean | undefined) => {
+    if (currentDislikeStatus) {
+      // If already disliked, toggle it off immediately
+      setHistory(prev => prev.map(item =>
+        item.id === id ? { ...item, isDisliked: false, dislikeReason: undefined } : item
+      ));
+    } else {
+      // Open modal to get reason
+      setTempDislikeReason('');
+      setDislikeModalOpenId(id);
+    }
+  };
+
+  const saveDislikeReason = () => {
+    if (dislikeModalOpenId) {
+      setHistory(prev => prev.map(item =>
+        item.id === dislikeModalOpenId
+          ? { ...item, isDisliked: true, isLiked: false, dislikeReason: tempDislikeReason }
+          : item
+      ));
+    }
+    setDislikeModalOpenId(null);
+  };
+
+  const cancelDislike = () => {
+    setDislikeModalOpenId(null);
+  };
+
   // Wallet state
   const [account, setAccount] = useState<string | null>(null);
   const [ctmBalance, setCtmBalance] = useState<string>('0');
@@ -157,14 +229,36 @@ export default function Home() {
 
     // Generate content
     try {
+      // Extract liked contents from history
+      const likedContents = history
+        .filter(item => item.isLiked)
+        .map(item => item.text);
+
+      const dislikedContents = history
+        .filter(item => item.isDisliked)
+        .map(item => ({ text: item.text, reason: item.dislikeReason }));
+
       const res = await fetch('/api/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ brand, sector: effectiveSector, platform, topic, referenceContent }),
+        body: JSON.stringify({ brand, sector: effectiveSector, platform, topic, referenceContent, likedContents, dislikedContents }),
       });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
+
       setResult(data);
+
+      // Add to history
+      const newItem: HistoryItem = {
+        id: Date.now().toString(),
+        brand,
+        topic,
+        text: data.text,
+        imageUrl: data.imageUrl,
+        isLiked: false,
+        timestamp: Date.now(),
+      };
+      setHistory(prev => [newItem, ...prev]);
     } catch (error: any) {
       alert('İçerik üretim hatası: ' + error.message);
     } finally {
@@ -218,11 +312,7 @@ export default function Home() {
         {/* ——— Navbar ——— */}
         <nav style={S.nav}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={S.logo}>Social<span style={S.logoA}>AI</span></span>
-            <span style={S.badge}>
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#3b82f6' }} />
-              Monad Testnet
-            </span>
+            <span style={S.logo}>Contenti<span style={S.logoA}>um</span></span>
           </div>
 
           {/* Wallet */}
@@ -458,6 +548,93 @@ export default function Home() {
                   {copied ? '✅ Kopyalandı!' : '📋 Kopyala'}
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ——— History ——— */}
+        {history.length > 0 && (
+          <div style={{ marginTop: 40, animation: 'fadeIn 0.5s ease-out' }}>
+            <h3 style={{ fontSize: 18, fontWeight: 700, color: '#1a1a2e', marginBottom: 16, paddingLeft: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span>🕒</span> İçerik Geçmişim
+            </h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
+              {history.map((item) => (
+                <div key={item.id} style={{ ...S.card, padding: 20, marginBottom: 0, display: 'flex', flexDirection: 'column' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+                    <div>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: '#3b82f6' }}>{item.brand}</span>
+                      <p style={{ fontSize: 11, color: '#9ca3af', marginTop: 2 }}>{new Date(item.timestamp).toLocaleDateString()} - {item.topic}</p>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        onClick={() => toggleLike(item.id)}
+                        style={{
+                          background: item.isLiked ? '#f0fdf4' : '#f9fafb',
+                          border: `1px solid ${item.isLiked ? '#bbf7d0' : '#e5e7eb'}`,
+                          color: item.isLiked ? '#16a34a' : '#9ca3af',
+                          padding: '6px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                          transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: 4
+                        }}
+                        title={item.isLiked ? "Tarz olarak kullanılıyor" : "Bu tarzı sevdim, örnek al"}
+                      >
+                        {item.isLiked ? '❤️ Beğendin' : '🤍'}
+                      </button>
+                      <button
+                        onClick={() => toggleDislike(item.id, item.isDisliked)}
+                        style={{
+                          background: item.isDisliked ? '#fef2f2' : '#f9fafb',
+                          border: `1px solid ${item.isDisliked ? '#fecaca' : '#e5e7eb'}`,
+                          color: item.isDisliked ? '#ef4444' : '#9ca3af',
+                          padding: '6px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                          transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: 4
+                        }}
+                        title={item.isDisliked ? "Bu tarzdan uzak durulacak" : "Bu tarzı sevmedim, bundan kaçın"}
+                      >
+                        {item.isDisliked ? '💔 Beğenmedin' : '🖤'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Dislike context display element */}
+                  {item.isDisliked && item.dislikeReason && (
+                    <div style={{ padding: '6px 10px', fontSize: 11, background: '#fef2f2', borderLeft: '3px solid #ef4444', color: '#b91c1c', marginBottom: 10, borderRadius: '0 4px 4px 0' }}>
+                      <strong>Sebep: </strong> {item.dislikeReason}
+                    </div>
+                  )}
+
+                  {/* Dislike Modal Inline */}
+                  {dislikeModalOpenId === item.id && (
+                    <div style={{ marginBottom: 12, background: '#fff', padding: 12, borderRadius: 10, border: '1px solid #e5e7eb', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', animation: 'fadeIn 0.2s' }}>
+                      <p style={{ fontSize: 12, fontWeight: 600, marginBottom: 8, color: '#374151' }}>Neden beğenmediniz? (Örn: Çok resmi, emojiler abartılı vs.)</p>
+                      <input
+                        type="text"
+                        value={tempDislikeReason}
+                        onChange={(e) => setTempDislikeReason(e.target.value)}
+                        placeholder="Sebebini yaz..."
+                        autoFocus
+                        style={{ ...S.input, padding: '8px 10px', fontSize: 13, marginBottom: 8 }}
+                      />
+                      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                        <button onClick={cancelDislike} style={{ padding: '6px 12px', borderRadius: 6, fontSize: 11, fontWeight: 600, background: '#f3f4f6', color: '#4b5563', border: 'none', cursor: 'pointer' }}>İptal</button>
+                        <button onClick={saveDislikeReason} style={{ padding: '6px 12px', borderRadius: 6, fontSize: 11, fontWeight: 600, background: '#ef4444', color: '#fff', border: 'none', cursor: 'pointer' }}>Kaydet</button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{
+                    fontSize: 13, color: '#374151', lineHeight: 1.6, whiteSpace: 'pre-wrap',
+                    flex: 1, maxHeight: 120, overflowY: 'auto', marginBottom: 12,
+                    padding: '8px 12px', background: '#f9fafb', borderRadius: 8, border: '1px solid #f3f4f6'
+                  }}>
+                    {item.text}
+                  </div>
+
+                  {item.imageUrl && (
+                    <img src={item.imageUrl} alt="Geçmiş görsel" style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 8 }} />
+                  )}
+                </div>
+              ))}
             </div>
           </div>
         )}
